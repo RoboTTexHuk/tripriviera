@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Trip Riviera - Vacation Diary</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+    <!-- Tailwind -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dark: {
+                            900: '#020617',
+                            800: '#050816',
+                            700: '#0b1220',
+                            600: '#111827',
+                        },
+                        brand: {
+                            400: '#2dd4bf',
+                            500: '#14b8a6',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Plotly -->
+    <script src="https://cdn.plot.ly/plotly-3.1.1.min.js"></script>
+
+    <!-- Font Awesome -->
+    <script> window.FontAwesomeConfig = { autoReplaceSvg: 'nest'};</script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+
+    <style>
+        ::-webkit-scrollbar { display: none;}
+        body { font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; background:black; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .nav-item.active { color: #2dd4bf; }
+
+        .scroll-container {
+            height: calc(100vh - 80px - 48px);
+            overflow-y: auto;
+            padding-bottom: 100px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .transition-all { transition-property: all; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); transition-duration: 300ms; }
+
+        #app-shell {
+            width: 100%;
+            max-width: 900px;
+            height: 100vh;
+        }
+
+        #add-trip-modal,
+        #trip-details-modal {
+            height: 100vh;
+        }
+
+        #toast {
+            position: fixed;
+            left: 50%;
+            bottom: 80px;
+            transform: translateX(-50%);
+            background: #020617;
+            color: #e5e7eb;
+            padding: 8px 14px;
+            border-radius: 9999px;
+            font-size: 12px;
+            border: 1px solid #1f2937;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity .2s ease;
+            z-index: 1000;
+        }
+        #toast.show { opacity: 1; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-2 md:p-6">
+
+<div id="app-shell" class="relative bg-dark-900 text-white mx-auto rounded-none md:rounded-3xl overflow-hidden border border-dark-700 shadow-2xl">
+
+    <!-- Status Bar -->
+    <div class="h-12 w-full flex justify-between items-end px-6 pb-2 text-xs font-medium z-50 bg-dark-900/90 backdrop-blur-md sticky top-0 border-b border-dark-700/50">
+        <span>9:41</span>
+        <div class="flex gap-1.5 items-center">
+            <i class="fa-solid fa-signal text-[10px]"></i>
+            <i class="fa-solid fa-wifi text-[10px]"></i>
+            <i class="fa-solid fa-battery-full text-[10px]"></i>
+        </div>
+    </div>
+
+    <!-- TAB 1: STORIES -->
+    <div id="tab-stories" class="tab-content active h-full">
+        <div class="scroll-container">
+            <div class="px-5 py-4 flex justify-between items-center">
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight text-white">Stories</h1>
+                    <p class="text-gray-400 text-xs mt-0.5">Your travel memories</p>
+                </div>
+                <button id="btn-open-add-trip" class="w-10 h-10 rounded-full bg-brand-400 text-dark-900 flex items-center justify-center hover:bg-brand-500 transition-colors shadow-lg shadow-brand-400/40">
+                    <i class="fa-solid fa-plus text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Empty state -->
+            <div id="empty-state" class="px-5 mt-4">
+                <div class="rounded-2xl border border-dashed border-dark-700 bg-dark-800/80 p-6 flex flex-col items-center text-center gap-3">
+                    <div class="w-12 h-12 rounded-full bg-dark-700 flex items-center justify-center text-brand-400 text-xl">
+                        <i class="fa-solid fa-suitcase-rolling"></i>
+                    </div>
+                    <h2 class="text-sm font-semibold text-white">No trips yet</h2>
+                    <p class="text-xs text-gray-400">Start your travel diary by adding your first trip.</p>
+                    <button class="mt-1 px-4 py-2 rounded-full bg-brand-400 text-dark-900 text-xs font-semibold hover:bg-brand-500 transition-colors"
+                            onclick="document.getElementById('btn-open-add-trip').click()">
+                        + Add Trip
+                    </button>
+                </div>
+            </div>
+
+            <!-- Trips list -->
+            <div class="px-5 space-y-4 mt-6" id="trips-list-wrapper" style="display:none;">
+                <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">TRIPS</h2>
+                <div id="trips-list" class="space-y-4"></div>
+            </div>
+
+            <div class="h-24"></div>
+        </div>
+    </div>
+
+    <!-- TAB 2: ACTIVITIES -->
+    <div id="tab-activities" class="tab-content h-full">
+        <div class="scroll-container">
+            <div class="px-5 py-4 sticky top-0 bg-dark-900/95 backdrop-blur z-20 border-b border-dark-700/50">
+                <h1 class="text-2xl font-bold tracking-tight text-white mb-4">Activities</h1>
+                <div class="flex p-1 bg-dark-800 rounded-lg border border-dark-700">
+                    <button id="filter-all-activities" class="flex-1 py-1.5 text-xs font-medium rounded-md bg-dark-600 text-white shadow-sm">
+                        All Activities
+                    </button>
+                    <button id="filter-my-activities" class="flex-1 py-1.5 text-xs font-medium rounded-md text-gray-400 hover:text-white">
+                        My Custom
+                    </button>
+                </div>
+            </div>
+
+            <div class="px-5 pt-4 grid grid-cols-2 gap-3" id="activities-grid">
+                <div class="activity-card bg-dark-800 p-3 rounded-xl border border-dark-700 flex flex-col items-center text-center gap-2 hover:border-brand-400/50 transition-colors group cursor-pointer relative" data-activity-id="snorkeling" data-name="Snorkeling">
+                    <div class="absolute top-2 right-2 w-5 h-5 rounded-full border border-dark-600 flex items-center justify-center group-hover:bg-brand-400 group-hover:border-brand-400 transition-colors">
+                        <i class="fa-solid fa-plus text-[10px] text-dark-900 opacity-0 group-hover:opacity-100"></i>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-dark-700 flex items-center justify-center text-brand-400 text-lg mb-1">
+                        <i class="fa-solid fa-mask-snorkel"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-white">Snorkeling</h3>
+                    <p class="text-[10px] text-gray-500 leading-tight">Exploring underwater life</p>
+                </div>
+
+                <div class="activity-card bg-dark-800 p-3 rounded-xl border border-dark-700 flex flex-col items-center text-center gap-2 hover:border-brand-400/50 transition-colors group cursor-pointer relative" data-activity-id="hiking" data-name="Hiking">
+                    <div class="absolute top-2 right-2 w-5 h-5 rounded-full border border-dark-600 flex items-center justify-center group-hover:bg-brand-400 group-hover:border-brand-400 transition-colors">
+                        <i class="fa-solid fa-plus text-[10px] text-dark-900 opacity-0 group-hover:opacity-100"></i>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-dark-700 flex items-center justify-center text-brand-400 text-lg mb-1">
+                        <i class="fa-solid fa-person-hiking"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-white">Hiking</h3>
+                    <p class="text-[10px] text-gray-500 leading-tight">Mountain trekking trails</p>
+                </div>
+
+                <div class="activity-card bg-dark-800 p-3 rounded-xl border border-dark-700 flex flex-col items-center text-center gap-2 hover:border-brand-400/50 transition-colors group cursor-pointer relative" data-activity-id="nightlife" data-name="Nightlife">
+                    <div class="absolute top-2 right-2 w-5 h-5 rounded-full border border-dark-600 flex items-center justify-center group-hover:bg-brand-400 group-hover:border-brand-400 transition-colors">
+                        <i class="fa-solid fa-plus text-[10px] text-dark-900 opacity-0 group-hover:opacity-100"></i>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-dark-700 flex items-center justify-center text-brand-400 text-lg mb-1">
+                        <i class="fa-solid fa-martini-glass-citrus"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-white">Nightlife</h3>
+                    <p class="text-[10px] text-gray-500 leading-tight">Clubs, bars &amp; parties</p>
+                </div>
+
+                <div class="activity-card bg-dark-800 p-3 rounded-xl border border-dark-700 flex flex-col items-center text-center gap-2 hover:border-brand-400/50 transition-colors group cursor-pointer relative" data-activity-id="sightseeing" data-name="Sightseeing">
+                    <div class="absolute top-2 right-2 w-5 h-5 rounded-full border border-dark-600 flex items-center justify-center group-hover:bg-brand-400 group-hover:border-brand-400 transition-colors">
+                        <i class="fa-solid fa-plus text-[10px] text-dark-900 opacity-0 group-hover:opacity-100"></i>
+                    </div>
+                    <div class="w-10 h-10 rounded-full bg-dark-700 flex items-center justify-center text-brand-400 text-lg mb-1">
+                        <i class="fa-solid fa-camera"></i>
+                    </div>
+                    <h3 class="text-sm font-semibold text-white">Sightseeing</h3>
+                    <p class="text-[10px] text-gray-500 leading-tight">City tours &amp; museums</p>
+                </div>
+
+                <div id="add-custom-activity-card" class="bg-dark-800/60 border border-dashed border-dark-600 p-3 rounded-xl flex flex-col items-center justify-center text-center gap-2 hover:bg-dark-800 transition-colors cursor-pointer">
+                    <div class="w-8 h-8 rounded-full bg-dark-700 flex items-center justify-center text-gray-400 text-sm">
+                        <i class="fa-solid fa-plus"></i>
+                    </div>
+                    <h3 class="text-sm font-medium text-gray-400">Add Custom</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 3: ANALYTICS -->
+    <div id="tab-analytics" class="tab-content h-full">
+        <div class="scroll-container">
+            <div class="px-5 py-4">
+                <h1 class="text-2xl font-bold tracking-tight text-white">Analytics</h1>
+                <p class="text-gray-400 text-xs mt-0.5">Your travel stats</p>
+            </div>
+
+            <div class="px-5 grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-dark-800 p-4 rounded-xl border border-dark-700">
+                    <p class="text-gray-500 text-[10px] uppercase font-semibold">Total Trips</p>
+                    <p id="stat-total-trips" class="text-3xl font-bold text-white mt-1">0</p>
+                    <p class="text-brand-400 text-[10px] mt-1">+0 this year</p>
+                </div>
+                <div class="bg-dark-800 p-4 rounded-xl border border-dark-700">
+                    <p class="text-gray-500 text-[10px] uppercase font-semibold">Days Traveled</p>
+                    <p id="stat-days-traveled" class="text-3xl font-bold text-white mt-1">0</p>
+                    <p id="stat-avg-trip" class="text-gray-500 text-[10px] mt-1">Avg 0 days/trip</p>
+                </div>
+            </div>
+
+            <div class="px-5 mb-6">
+                <h3 class="text-sm font-semibold text-white mb-3">Trip Ratings Over Time</h3>
+                <div class="bg-dark-800 p-3 rounded-xl border border-dark-700 h-[220px] relative">
+                    <div id="rating-chart" class="w-full h-full"></div>
+                </div>
+            </div>
+
+            <div class="px-5 mb-6">
+                <h3 class="text-sm font-semibold text-white mb-3">Vacation Types</h3>
+                <div class="bg-dark-800 p-4 rounded-xl border border-dark-700">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-brand-400"></span>
+                            <span class="text-xs text-gray-300">Beach</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-blue-500"></span>
+                            <span class="text-xs text-gray-300">City</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-purple-500"></span>
+                            <span class="text-xs text-gray-300">Active</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-3 bg-dark-700 rounded-full overflow-hidden flex">
+                        <div class="h-full bg-brand-400" style="width:33%"></div>
+                        <div class="h-full bg-blue-500" style="width:33%"></div>
+                        <div class="h-full bg-purple-500" style="width:34%"></div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-dark-700">
+                        <p class="text-[10px] text-gray-400">
+                            Your highest rated trips are usually <span class="text-brand-400 font-bold">Beach</span> vacations.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="h-24"></div>
+        </div>
+    </div>
+
+    <!-- TAB 4: PROFILE -->
+    <div id="tab-profile" class="tab-content h-full">
+        <div class="scroll-container">
+            <div class="relative h-40 bg-gradient-to-b from-dark-800 to-dark-900 border-b border-dark-700">
+                <div class="absolute -bottom-10 left-5 flex items-end">
+                    <div class="w-24 h-24 rounded-full border-4 border-dark-900 overflow-hidden bg-dark-700 relative group">
+                        <img id="profile-avatar" src="https://picsum.photos/200/200?random=1" class="w-full h-full object-cover">
+                        <div id="avatar-overlay" class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+                            <i class="fa-solid fa-camera text-white"></i>
+                        </div>
+                        <input id="avatar-file-input" type="file" accept="image/*;capture=environment" class="hidden">
+                    </div>
+                </div>
+                <div class="absolute top-4 right-4">
+                    <button class="text-gray-400 hover:text-white"><i class="fa-solid fa-gear text-xl"></i></button>
+                </div>
+            </div>
+
+            <div class="mt-12 px-5">
+                <h1 class="text-2xl font-bold text-white">Anna Traveler</h1>
+                <p class="text-gray-400 text-sm mt-1">
+                    Love the sea and mountains. Collecting sunsets around the world.
+                </p>
+
+                <div class="flex gap-2 mt-4">
+                    <span class="px-2 py-1 bg-dark-800 border border-dark-700 rounded text-[10px] text-brand-400 font-medium">Explorer</span>
+                    <span class="px-2 py-1 bg-dark-800 border border-dark-700 rounded text-[10px] text-gray-400" id="profile-countries">0 Countries</span>
+                </div>
+            </div>
+
+            <div class="px-5 mt-8 space-y-6">
+                <section>
+                    <h3 class="text-sm font-semibold text-white mb-3">Vacation Preferences</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <label class="cursor-pointer select-none">
+                            <input type="checkbox" checked class="peer sr-only">
+                            <span class="px-3 py-1.5 rounded-full bg-dark-800 border border-dark-700 text-xs text-gray-400 peer-checked:bg-brand-400/10 peer-checked:text-brand-400 peer-checked:border-brand-400 transition-all">
+                                Beach
+                            </span>
+                        </label>
+                        <label class="cursor-pointer select-none">
+                            <input type="checkbox" checked class="peer sr-only">
+                            <span class="px-3 py-1.5 rounded-full bg-dark-800 border border-dark-700 text-xs text-gray-400 peer-checked:bg-brand-400/10 peer-checked:text-brand-400 peer-checked:border-brand-400 transition-all">
+                                Luxury
+                            </span>
+                        </label>
+                        <label class="cursor-pointer select-none">
+                            <input type="checkbox" class="peer sr-only">
+                            <span class="px-3 py-1.5 rounded-full bg-dark-800 border border-dark-700 text-xs text-gray-400 peer-checked:bg-brand-400/10 peer-checked:text-brand-400 peer-checked:border-brand-400 transition-all">
+                                Backpacking
+                            </span>
+                        </label>
+                        <label class="cursor-pointer select-none">
+                            <input type="checkbox" class="peer sr-only">
+                            <span class="px-3 py-1.5 rounded-full bg-dark-800 border border-dark-700 text-xs text-gray-400 peer-checked:bg-brand-400/10 peer-checked:text-brand-400 peer-checked:border-brand-400 transition-all">
+                                Solo
+                            </span>
+                        </label>
+                    </div>
+                </section>
+
+                <section>
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="text-sm font-semibold text-white">2026 Goals</h3>
+                        <button id="btn-add-goal" class="text-brand-400 text-xs font-medium">+ Add</button>
+                    </div>
+                    <div id="goals-list" class="space-y-2"></div>
+                </section>
+            </div>
+
+            <div class="h-24"></div>
+        </div>
+    </div>
+
+    <!-- ADD / EDIT TRIP MODAL -->
+    <div id="add-trip-modal" class="absolute inset-0 bg-dark-900 z-50 transform translate-y-full transition-transform duration-300 flex flex-col">
+        <div class="px-5 py-4 border-b border-dark-700 flex justify-between items-center bg-dark-800">
+            <button id="btn-cancel-add-trip" class="text-gray-400 hover:text-white text-sm">Cancel</button>
+            <span id="add-trip-title" class="font-semibold text-white">New Trip</span>
+            <button id="btn-save-trip" class="text-brand-400 hover:text-brand-500 font-semibold text-sm">Save</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5">
+            <form id="add-trip-form" class="space-y-6" onsubmit="return false;">
+                <div class="space-y-4">
+                    <!-- COVER BLOCK -->
+                    <label class="block">
+                        <div id="cover-dropzone"
+                             class="h-32 rounded-xl bg-dark-800 border-2 border-dashed border-dark-600 flex flex-col items-center justify-center text-gray-500 hover:border-brand-400/50 hover:bg-dark-700 transition-all cursor-pointer overflow-hidden select-none">
+                            <div id="cover-empty" class="flex flex-col items-center justify-center pointer-events-none">
+                                <i class="fa-solid fa-camera text-2xl mb-2"></i>
+                                <span class="text-xs">Add Cover Photo</span>
+                            </div>
+                            <img id="cover-preview" src="" class="hidden w-full h-full object-cover pointer-events-none">
+                        </div>
+                        <!-- ВАЖНО: accept с capture для iOS -->
+                        <input type="file" id="trip-cover-input" accept="image/*;capture=environment" class="hidden">
+                    </label>
+
+                    <!-- EXTRA PHOTOS -->
+                    <div>
+                        <button id="btn-open-trip-photos" type="button"
+                                class="w-full flex items-center justify-between px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-xs text-gray-400 hover:bg-dark-700 transition-all">
+                            <span class="flex items-center gap-2">
+                                <i class="fa-solid fa-images text-gray-500"></i>
+                                <span>Add Photos (optional)</span>
+                            </span>
+                            <span id="trip-photos-count" class="text-[10px] text-gray-500">0 selected</span>
+                        </button>
+                        <input type="file" id="trip-photos-input" accept="image/*;capture=environment" multiple class="hidden">
+                        <div id="trip-photos-preview" class="mt-3 grid grid-cols-4 gap-2"></div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-1.5">Trip Title</label>
+                        <input id="trip-title" type="text" placeholder="e.g. Summer in Greece"
+                               class="w-full bg-dark-800 border border-dark-700 rounded-lg px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition-all">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-1.5">Start Date</label>
+                        <input id="trip-start" type="date"
+                               class="w-full bg-dark-800 border border-dark-700 rounded-lg px-3 py-3 text-white text-sm focus:outline-none focus:border-brand-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-1.5">End Date</label>
+                        <input id="trip-end" type="date"
+                               class="w-full bg-dark-800 border border-dark-700 rounded-lg px-3 py-3 text-white text-sm focus:outline-none focus:border-brand-400">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-400 mb-1.5">Overall Rating</label>
+                    <div id="rating-buttons" class="flex gap-2">
+                        <button type="button" data-rating="1" class="rating-btn w-8 h-8 md:w-10 md:h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all text-sm md:text-base font-bold">1</button>
+                        <button type="button" data-rating="2" class="rating-btn w-8 h-8 md:w-10 md:h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all text-sm md:text-base font-bold">2</button>
+                        <button type="button" data-rating="3" class="rating-btn w-8 h-8 md:w-10 md:h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all text-sm md:text-base font-bold">3</button>
+                        <button type="button" data-rating="4" class="rating-btn w-8 h-8 md:w-10 md:h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all text-sm md:text-base font-bold">4</button>
+                        <button type="button" data-rating="5" class="rating-btn w-8 h-8 md:w-10 md:h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all text-sm md:text-base font-bold">5</button>
+                        <button type="button" data-rating="6" class="rating-btn hidden md:inline-flex w-10 h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all font-bold">6</button>
+                        <button type="button" data-rating="7" class="rating-btn hidden md:inline-flex w-10 h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all font-bold">7</button>
+                        <button type="button" data-rating="8" class="rating-btn hidden md:inline-flex w-10 h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all font-bold">8</button>
+                        <button type="button" data-rating="9" class="rating-btn hidden md:inline-flex w-10 h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all font-bold">9</button>
+                        <button type="button" data-rating="10" class="rating-btn hidden md:inline-flex w-10 h-10 rounded-lg bg-dark-800 border border-dark-700 text-gray-400 hover:text-brand-400 hover:border-brand-400 transition-all font-bold">10</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-400 mb-2">Type of Vacation</label>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" data-type="Beach"
+                                class="type-pill px-3 py-1.5 rounded-full bg-brand-400 text-dark-900 text-xs font-medium cursor-pointer border border-brand-400">
+                            Beach
+                        </button>
+                        <button type="button" data-type="City Break"
+                                class="type-pill px-3 py-1.5 rounded-full bg-dark-800 border border-dark-700 text-gray-400 text-xs hover:bg-dark-700 cursor-pointer transition-colors">
+                            City Break
+                        </button>
+                        <button type="button" data-type="Active"
+                                class="type-pill px-3 py-1.5 rounded-full bg-dark-800 border border-dark-700 text-gray-400 text-xs hover:bg-dark-700 cursor-pointer transition-colors">
+                            Active
+                        </button>
+                        <button type="button" data-type="Family"
+                                class="type-pill px-3 py-1.5 rounded-full bg-dark-800 border border-dark-700 text-gray-400 text-xs hover:bg-dark-700 cursor-pointer transition-colors">
+                            Family
+                        </button>
+                    </div>
+                </div>
+
+                <div class="border border-dark-700 rounded-xl overflow-hidden">
+                    <div class="bg-dark-800 px-4 py-3 flex justify-between items-center cursor-pointer" id="hotel-toggle">
+                        <span class="text-sm font-medium text-white">
+                            <i class="fa-solid fa-hotel mr-2 text-brand-400"></i> Hotel Details
+                        </span>
+                        <i id="hotel-chevron" class="fa-solid fa-chevron-down text-gray-500 text-xs"></i>
+                    </div>
+                    <div id="hotel-section" class="p-4 bg-dark-800/50 border-t border-dark-700 space-y-3">
+                        <input id="hotel-name" type="text" placeholder="Hotel Name"
+                               class="w-full bg-dark-900 border border-dark-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-brand-400">
+                        <textarea id="hotel-review" placeholder="Short review..." rows="2"
+                                  class="w-full bg-dark-900 border border-dark-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-brand-400"></textarea>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-400 mb-1.5">Your Story</label>
+                    <textarea id="trip-story" placeholder="What happened on this trip?" rows="6"
+                              class="w-full bg-dark-800 border border-dark-700 rounded-lg px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-brand-400 focus:ring-1 focus:ring-brand-400 transition-all"></textarea>
+                </div>
+            </form>
+            <div class="h-10"></div>
+        </div>
+    </div>
+
+    <!-- TRIP DETAILS MODAL -->
+    <div id="trip-details-modal" class="absolute inset-0 bg-dark-900 z-40 transform translate-x-full transition-transform duration-300 overflow-hidden flex flex-col">
+        <div class="relative h-64 w-full shrink-0">
+            <img id="details-hero-image" class="w-full h-full object-cover" src="https://picsum.photos/800/600?random=2" alt="Trip hero">
+            <div class="absolute inset-0 bg-gradient-to-t from-dark-900 via-transparent to-transparent"></div>
+
+            <div class="absolute top-0 left-0 right-0 p-5 pt-12 flex justify-between items-center z-10">
+                <button id="details-back" class="w-8 h-8 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center hover:bg-black/80 transition-colors">
+                    <i class="fa-solid fa-arrow-left"></i>
+                </button>
+                <div class="flex gap-2">
+                    <button id="details-edit" class="w-8 h-8 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center hover:bg-black/80 transition-colors">
+                        <i class="fa-solid fa-pen"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="absolute bottom-4 left-5 right-5">
+                <h1 id="details-title" class="text-2xl font-bold text-white mb-1">Trip</h1>
+                <div class="flex items-center gap-3 text-xs text-gray-300">
+                    <span id="details-rating-badge" class="bg-brand-400/20 text-brand-400 px-2 py-0.5 rounded border border-brand-400/30">0/10</span>
+                    <span id="details-dates"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-5 py-4 space-y-6">
+            <div id="details-tags" class="flex flex-wrap gap-2"></div>
+
+            <div id="details-hotel-card" class="bg-dark-800 p-4 rounded-xl border border-dark-700 hidden">
+                <h3 class="text-sm font-semibold text-white mb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-hotel text-brand-400"></i>
+                    <span id="details-hotel-name">Hotel</span>
+                </h3>
+                <p id="details-hotel-review" class="text-xs text-gray-400 leading-relaxed italic"></p>
+            </div>
+
+            <div id="details-story-section" class="hidden">
+                <h3 class="text-sm font-semibold text-gray-300 mb-2 uppercase tracking-wide">Memory</h3>
+                <p id="details-story" class="text-sm text-gray-300 leading-relaxed"></p>
+            </div>
+
+            <div id="details-photos-section" class="hidden">
+                <h3 class="text-sm font-semibold text-gray-300 mb-2 uppercase tracking-wide">Photos</h3>
+                <div id="details-photos-grid" class="grid grid-cols-3 gap-2"></div>
+            </div>
+
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-sm font-semibold text-gray-300 mb-0 uppercase tracking-wide">Activities</h3>
+                    <button id="details-add-activity" class="text-brand-400 text-xs">+ Add</button>
+                </div>
+                <div id="details-activities" class="grid grid-cols-2 gap-2"></div>
+            </div>
+
+            <div class="h-20"></div>
+        </div>
+    </div>
+
+    <!-- BOTTOM TABS -->
+    <div class="absolute bottom-0 w-full bg-dark-900/95 backdrop-blur-md border-t border-dark-700 pb-4 md:pb-6 pt-2 px-6 flex justify-between items-center z-30">
+        <button class="nav-item active flex flex-col items-center gap-1 w-16" onclick="switchTab('stories', this)">
+            <i class="fa-solid fa-book-open text-xl mb-0.5"></i>
+            <span class="text-[10px] font-medium">Stories</span>
+        </button>
+        <button class="nav-item text-gray-500 flex flex-col items-center gap-1 w-16" onclick="switchTab('activities', this)">
+            <i class="fa-solid fa-list-check text-xl mb-0.5"></i>
+            <span class="text-[10px] font-medium">Activities</span>
+        </button>
+        <button class="nav-item text-gray-500 flex flex-col items-center gap-1 w-16" onclick="switchTab('analytics', this)">
+            <i class="fa-solid fa-chart-pie text-xl mb-0.5"></i>
+            <span class="text-[10px] font-medium">Analytics</span>
+        </button>
+        <button class="nav-item text-gray-500 flex flex-col items-center gap-1 w-16" onclick="switchTab('profile', this)">
+            <i class="fa-solid fa-user text-xl mb-0.5"></i>
+            <span class="text-[10px] font-medium">Profile</span>
+        </button>
+    </div>
+</div>
+
+<!-- FULLSCREEN PHOTO VIEWER -->
+<div id="photo-viewer-overlay" class="fixed inset-0 bg-black/90 z-[999] hidden items-center justify-center">
+    <button id="photo-viewer-close" class="absolute top-5 right-5 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center">
+        <i class="fa-solid fa-xmark"></i>
+    </button>
+    <img id="photo-viewer-image" src="" class="max-w-full max-h-full object-contain rounded-xl border border-dark-700 shadow-2xl">
+</div>
+
+<div id="toast"></div>
+
+<script>
+    /* ===== STATE ===== */
+    const appState = {
+        trips: [],
+        selectedRating: null,
+        selectedTypes: new Set(['Beach']),
+        selectedTripId: null,
+        editTripId: null,
+        coverDataUrl: null,
+        tempPhotoDataUrls: [],
+        _coverPickerOpen: false,
+        _photosPickerOpen: false
+    };
+
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 1800);
+    }
+
+    /* ===== TABS ===== */
+    function switchTab(tabId, btn) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.getElementById('tab-' + tabId).classList.add('active');
+
+        document.querySelectorAll('.nav-item').forEach(el => {
+            el.classList.remove('active');
+            el.classList.remove('text-brand-400');
+            el.classList.add('text-gray-500');
+        });
+        btn.classList.add('active');
+        btn.classList.remove('text-gray-500');
+
+        if (tabId === 'analytics') setTimeout(renderCharts, 100);
+    }
+
+    /* ===== ADD / EDIT TRIP MODAL ===== */
+    const addTripModal = document.getElementById('add-trip-modal');
+    const addTripTitle = document.getElementById('add-trip-title');
+
+    document.getElementById('btn-open-add-trip').addEventListener('click', () => {
+        openTripFormForCreate();
+    });
+    document.getElementById('btn-cancel-add-trip').addEventListener('click', closeAndResetTripForm);
+
+    function openTripFormForCreate() {
+        appState.editTripId = null;
+        addTripTitle.textContent = 'New Trip';
+        addTripModal.classList.remove('translate-y-full');
+        resetFormValues();
+    }
+
+    function openTripFormForEdit(tripId) {
+        const trip = appState.trips.find(t => t.id === tripId);
+        if (!trip) return;
+
+        appState.editTripId = tripId;
+        addTripTitle.textContent = 'Edit Trip';
+        addTripModal.classList.remove('translate-y-full');
+
+        document.getElementById('trip-title').value = trip.title || '';
+        document.getElementById('trip-start').value = trip.start || '';
+        document.getElementById('trip-end').value = trip.end || '';
+        document.getElementById('trip-story').value = trip.story || '';
+        document.getElementById('hotel-name').value = trip.hotelName || '';
+        document.getElementById('hotel-review').value = trip.hotelReview || '';
+
+        appState.selectedRating = trip.rating || null;
+        document.querySelectorAll('.rating-btn').forEach(b => {
+            b.classList.remove('bg-brand-400','border-brand-400','text-dark-900','shadow-lg','shadow-brand-400/20');
+            b.classList.add('bg-dark-800','border-dark-700','text-gray-400');
+            if (Number(b.dataset.rating) === appState.selectedRating) {
+                b.classList.remove('bg-dark-800','border-dark-700','text-gray-400');
+                b.classList.add('bg-brand-400','border-brand-400','text-dark-900','shadow-lg','shadow-brand-400/20');
+            }
+        });
+
+        appState.selectedTypes = new Set(trip.types || []);
+        document.querySelectorAll('.type-pill').forEach(p => {
+            const t = p.dataset.type;
+            if (appState.selectedTypes.has(t)) {
+                p.classList.remove('bg-dark-800','border-dark-700','text-gray-400');
+                p.classList.add('bg-brand-400','text-dark-900','border-brand-400');
+            } else {
+                p.classList.add('bg-dark-800','border-dark-700','text-gray-400');
+                p.classList.remove('bg-brand-400','text-dark-900','border-brand-400');
+            }
+        });
+
+        appState.coverDataUrl = trip.coverUrl || null;
+        updateCoverPreview();
+
+        appState.tempPhotoDataUrls = [...(trip.photos || [])];
+        renderPhotosPreview();
+
+        document.getElementById('trip-photos-count').textContent = appState.tempPhotoDataUrls.length
+            ? `${appState.tempPhotoDataUrls.length} selected`
+            : '0 selected';
+    }
+
+    function resetFormValues() {
+        document.getElementById('add-trip-form').reset();
+
+        appState.selectedRating = null;
+        appState.selectedTypes = new Set(['Beach']);
+        document.querySelectorAll('.rating-btn').forEach(b => {
+            b.classList.remove('bg-brand-400','border-brand-400','text-dark-900','shadow-lg','shadow-brand-400/20');
+            b.classList.add('bg-dark-800','border-dark-700','text-gray-400');
+        });
+        document.querySelectorAll('.type-pill').forEach(p => {
+            if (p.dataset.type === 'Beach') {
+                p.classList.add('bg-brand-400','text-dark-900','border-brand-400');
+                p.classList.remove('bg-dark-800','border-dark-700','text-gray-400');
+            } else {
+                p.classList.add('bg-dark-800','border-dark-700','text-gray-400');
+                p.classList.remove('bg-brand-400','text-dark-900','border-brand-400');
+            }
+        });
+
+        appState.coverDataUrl = null;
+        appState.tempPhotoDataUrls = [];
+        updateCoverPreview();
+        renderPhotosPreview();
+        document.getElementById('trip-photos-count').textContent = '0 selected';
+        document.getElementById('trip-photos-input').value = '';
+        document.getElementById('trip-cover-input').value = '';
+    }
+
+    function closeAndResetTripForm() {
+        addTripModal.classList.add('translate-y-full');
+        setTimeout(() => resetFormValues(), 200);
+    }
+
+    /* rating */
+    document.querySelectorAll('.rating-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const rating = Number(btn.dataset.rating);
+            appState.selectedRating = rating;
+            document.querySelectorAll('.rating-btn').forEach(b => {
+                b.classList.remove('bg-brand-400','border-brand-400','text-dark-900','shadow-lg','shadow-brand-400/20');
+                b.classList.add('bg-dark-800','border-dark-700','text-gray-400');
+            });
+            btn.classList.remove('bg-dark-800','border-dark-700','text-gray-400');
+            btn.classList.add('bg-brand-400','border-brand-400','text-dark-900','shadow-lg','shadow-brand-400/20');
+        });
+    });
+
+    /* types */
+    document.querySelectorAll('.type-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+            const type = pill.dataset.type;
+            if (appState.selectedTypes.has(type)) {
+                appState.selectedTypes.delete(type);
+                pill.classList.remove('bg-brand-400','text-dark-900','border-brand-400');
+                pill.classList.add('bg-dark-800','border-dark-700','text-gray-400');
+            } else {
+                appState.selectedTypes.add(type);
+                pill.classList.remove('bg-dark-800','border-dark-700','text-gray-400');
+                pill.classList.add('bg-brand-400','text-dark-900','border-brand-400');
+            }
+        });
+    });
+
+    /* hotel section */
+    const hotelToggle = document.getElementById('hotel-toggle');
+    const hotelSection = document.getElementById('hotel-section');
+    const hotelChevron = document.getElementById('hotel-chevron');
+    hotelToggle.addEventListener('click', () => {
+        const hidden = hotelSection.classList.contains('hidden');
+        if (hidden) {
+            hotelSection.classList.remove('hidden');
+            hotelChevron.classList.remove('rotate-180');
+        } else {
+            hotelSection.classList.add('hidden');
+            hotelChevron.classList.add('rotate-180');
+        }
+    });
+
+    /* ===== COVER PHOTO (iOS-safe) ===== */
+    const coverDropzone = document.getElementById('cover-dropzone');
+    const coverInput = document.getElementById('trip-cover-input');
+    const coverPreviewImg = document.getElementById('cover-preview');
+    const coverEmpty = document.getElementById('cover-empty');
+
+    function updateCoverPreview() {
+        if (appState.coverDataUrl) {
+            coverPreviewImg.src = appState.coverDataUrl;
+            coverPreviewImg.classList.remove('hidden');
+            coverEmpty.classList.add('hidden');
+        } else {
+            coverPreviewImg.src = '';
+            coverPreviewImg.classList.add('hidden');
+            coverEmpty.classList.remove('hidden');
+        }
+    }
+
+    coverDropzone.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (appState._coverPickerOpen) return;
+        appState._coverPickerOpen = true;
+
+        // сброс значения, чтобы iOS корректно генерировал change даже при выборе той же фотки
+        coverInput.value = '';
+        setTimeout(() => coverInput.click(), 0);
+    });
+
+    coverInput.addEventListener('change', () => {
+        appState._coverPickerOpen = false;
+
+        const file = coverInput.files && coverInput.files[0];
+        if (!file) {
+            // пользователь нажал Cancel
+            return;
+        }
+        if (!file.type.startsWith('image/')) {
+            showToast('Please choose an image file');
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            appState.coverDataUrl = e.target.result;
+            updateCoverPreview();
+        };
+        reader.onerror = function () {
+            showToast('Could not read image');
+        };
+        reader.readAsDataURL(file);
+    });
+
+    /* ===== EXTRA PHOTOS (iOS-safe) ===== */
+    const tripPhotosInput = document.getElementById('trip-photos-input');
+    const tripPhotosBtn = document.getElementById('btn-open-trip-photos');
+    const tripPhotosCountLabel = document.getElementById('trip-photos-count');
+    const tripPhotosPreview = document.getElementById('trip-photos-preview');
+
+    tripPhotosBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (appState._photosPickerOpen) return;
+        appState._photosPickerOpen = true;
+
+        tripPhotosInput.value = '';
+        setTimeout(() => tripPhotosInput.click(), 0);
+    });
+
+    tripPhotosInput.addEventListener('change', () => {
+        appState._photosPickerOpen = false;
+        const filesList = tripPhotosInput.files;
+        if (!filesList || !filesList.length) return;
+
+        const files = Array.from(filesList).filter(f => f.type.startsWith('image/'));
+        if (!files.length) {
+            showToast('No image files selected');
+            return;
+        }
+
+        let remaining = files.length;
+        files.forEach(file => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                appState.tempPhotoDataUrls.push(e.target.result);
+                remaining--;
+                if (remaining === 0) renderPhotosPreview();
+            };
+            reader.onerror = () => {
+                remaining--;
+                if (remaining === 0) renderPhotosPreview();
+            };
+            reader.readAsDataURL(file);
+        });
+    });
+
+    function renderPhotosPreview() {
+        tripPhotosPreview.innerHTML = '';
+        appState.tempPhotoDataUrls.forEach((url, idx) => {
+            const wrap = document.createElement('div');
+            wrap.className = 'relative w-full pb-[100%] bg-dark-800 rounded-lg overflow-hidden group';
+            wrap.innerHTML = `
+                <img src="${url}" class="absolute inset-0 w-full h-full object-cover">
+                <button type="button" data-index="${idx}" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            `;
+            tripPhotosPreview.appendChild(wrap);
+        });
+        tripPhotosPreview.querySelectorAll('button[data-index]').forEach(btn => {
+            btn.addEventListener('click', e => {
+                e.stopPropagation();
+                const i = Number(btn.dataset.index);
+                appState.tempPhotoDataUrls.splice(i, 1);
+                renderPhotosPreview();
+            });
+        });
+        tripPhotosCountLabel.textContent = appState.tempPhotoDataUrls.length
+            ? `${appState.tempPhotoDataUrls.length} selected`
+            : '0 selected';
+    }
+
+    /* ===== SAVE TRIP ===== */
+    document.getElementById('btn-save-trip').addEventListener('click', () => {
+        const title = document.getElementById('trip-title').value.trim();
+        const start = document.getElementById('trip-start').value;
+        const end = document.getElementById('trip-end').value;
+        const story = document.getElementById('trip-story').value.trim();
+        const hotelName = document.getElementById('hotel-name').value.trim();
+        const hotelReview = document.getElementById('hotel-review').value.trim();
+        const rating = appState.selectedRating || 5;
+
+        if (!title) {
+            showToast('Please enter trip title');
+            return;
+        }
+
+        const baseTrip = {
+            title,
+            start,
+            end,
+            rating,
+            types: Array.from(appState.selectedTypes),
+            story,
+            hotelName,
+            hotelReview,
+            coverUrl: appState.coverDataUrl || null,
+            photos: [...appState.tempPhotoDataUrls]
+        };
+
+        if (appState.editTripId) {
+            const idx = appState.trips.findIndex(t => t.id === appState.editTripId);
+            if (idx !== -1) {
+                baseTrip.id = appState.editTripId;
+                baseTrip.activities = appState.trips[idx].activities || [];
+                appState.trips[idx] = baseTrip;
+            }
+            showToast('Trip updated');
+        } else {
+            baseTrip.id = 'trip-' + Date.now();
+            baseTrip.activities = [];
+            appState.trips.push(baseTrip);
+            showToast('Trip saved (session only)');
+        }
+
+        renderTrips();
+        updateAnalyticsFromState();
+        closeAndResetTripForm();
+    });
+
+    /* ===== TRIPS LIST & DETAILS ===== */
+    function renderTrips() {
+        const wrapper = document.getElementById('trips-list-wrapper');
+        const empty = document.getElementById('empty-state');
+        const list = document.getElementById('trips-list');
+        list.innerHTML = '';
+
+        if (!appState.trips.length) {
+            wrapper.style.display = 'none';
+            empty.style.display = 'block';
+            document.getElementById('profile-countries').textContent = '0 Countries';
+            return;
+        }
+        wrapper.style.display = 'block';
+        empty.style.display = 'none';
+
+        const countriesCount = appState.trips.length;
+        document.getElementById('profile-countries').textContent = countriesCount + ' Countries';
+
+        appState.trips.slice().reverse().forEach(trip => {
+            const card = document.createElement('div');
+            card.className = 'bg-dark-800 rounded-2xl p-4 border border-dark-700 shadow-md flex gap-4 cursor-pointer hover:border-dark-600 transition-colors';
+            card.onclick = () => openTripDetails(trip.id);
+            card.innerHTML = `
+                <div class="w-20 h-20 flex-shrink-0 rounded-xl overflow-hidden bg-dark-700 relative">
+                    ${trip.coverUrl ? `<img class="w-full h-full object-cover" src="${trip.coverUrl}">` : ''}
+                    <div class="absolute top-1 right-1 bg-black/60 backdrop-blur-sm rounded px-1.5 py-0.5 flex items-center gap-1">
+                        <i class="fa-solid fa-star text-[9px] text-brand-400"></i>
+                        <span class="text-[9px] font-bold text-white">${trip.rating}</span>
+                    </div>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-start">
+                        <h3 class="font-semibold text-white truncate text-base">${trip.title}</h3>
+                        <span class="text-[10px] text-gray-500">
+                            ${(trip.start || '') + (trip.end ? ' – ' + trip.end : '')}
+                        </span>
+                    </div>
+                    <p class="text-gray-400 text-xs mt-1 line-clamp-2 leading-relaxed">${trip.story || 'Trip story...'}</p>
+                    <div class="flex flex-wrap items-center gap-2 mt-2.5">
+                        ${trip.types.map(t => `
+                            <span class="flex items-center gap-1 text-gray-500 text-[10px]">
+                                <i class="fa-solid fa-tag"></i>
+                                <span>${t}</span>
+                            </span>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    function openTripDetails(tripId) {
+        const trip = appState.trips.find(t => t.id === tripId);
+        if (!trip) return;
+        appState.selectedTripId = trip.id;
+
+        const hero = document.getElementById('details-hero-image');
+        const titleEl = document.getElementById('details-title');
+        const ratingBadge = document.getElementById('details-rating-badge');
+        const datesEl = document.getElementById('details-dates');
+        const tagsEl = document.getElementById('details-tags');
+        const hotelCard = document.getElementById('details-hotel-card');
+        const hotelNameEl = document.getElementById('details-hotel-name');
+        const hotelReviewEl = document.getElementById('details-hotel-review');
+        const storySection = document.getElementById('details-story-section');
+        const storyEl = document.getElementById('details-story');
+        const activitiesEl = document.getElementById('details-activities');
+        const photosSection = document.getElementById('details-photos-section');
+        const photosGrid = document.getElementById('details-photos-grid');
+
+        hero.src = trip.coverUrl || "https://picsum.photos/800/600?random=3";
+        titleEl.textContent = trip.title;
+        ratingBadge.textContent = `${trip.rating}/10`;
+        datesEl.textContent = (trip.start || '') + (trip.end ? ' – ' + trip.end : '');
+
+        tagsEl.innerHTML = trip.types.map(t =>
+            `<span class="text-xs text-gray-400 bg-dark-800 px-2 py-1 rounded border border-dark-700">${t}</span>`
+        ).join('');
+
+        if (trip.hotelName || trip.hotelReview) {
+            hotelCard.classList.remove('hidden');
+            hotelNameEl.textContent = trip.hotelName || 'Hotel';
+            hotelReviewEl.textContent = trip.hotelReview || '';
+        } else {
+            hotelCard.classList.add('hidden');
+        }
+
+        if (trip.story) {
+            storySection.classList.remove('hidden');
+            storyEl.textContent = trip.story;
+        } else {
+            storySection.classList.add('hidden');
+        }
+
+        photosGrid.innerHTML = '';
+        if (trip.photos && trip.photos.length) {
+            photosSection.classList.remove('hidden');
+            trip.photos.forEach(url => {
+                const wrap = document.createElement('div');
+                wrap.className = 'relative w-full pb-[100%] rounded-lg overflow-hidden bg-dark-800 cursor-pointer';
+                wrap.innerHTML = `<img src="${url}" class="absolute inset-0 w-full h-full object-cover">`;
+                wrap.addEventListener('click', () => openPhotoViewer(url));
+                photosGrid.appendChild(wrap);
+            });
+        } else {
+            photosSection.classList.add('hidden');
+        }
+
+        activitiesEl.innerHTML = '';
+        if (trip.activities && trip.activities.length) {
+            trip.activities.forEach(a => {
+                const div = document.createElement('div');
+                div.className = 'bg-dark-800 p-2 rounded-lg border border-dark-700 flex items-center gap-2';
+                div.innerHTML = `
+                    <div class="w-6 h-6 rounded-full bg-dark-700 flex items-center justify-center text-brand-400 text-xs">
+                        <i class="fa-solid fa-circle-notch"></i>
+                    </div>
+                    <span class="text-xs text-white">${a}</span>
+                `;
+                activitiesEl.appendChild(div);
+            });
+        } else {
+            activitiesEl.innerHTML = '<p class="text-xs text-gray-500">No activities linked yet.</p>';
+        }
+
+        document.getElementById('trip-details-modal').classList.remove('translate-x-full');
+    }
+
+    document.getElementById('details-back').addEventListener('click', () => {
+        document.getElementById('trip-details-modal').classList.add('translate-x-full');
+    });
+
+    document.getElementById('details-edit').addEventListener('click', () => {
+        if (!appState.selectedTripId) return;
+        document.getElementById('trip-details-modal').classList.add('translate-x-full');
+        setTimeout(() => openTripFormForEdit(appState.selectedTripId), 210);
+    });
+
+    document.getElementById('details-add-activity').addEventListener('click', () => {
+        if (!appState.selectedTripId) {
+            showToast('Open one of your trips first.');
+            return;
+        }
+        showToast('Go to Activities tab and tap a card to link it.');
+    });
+
+    /* ===== ACTIVITIES ===== */
+    const activitiesGrid = document.getElementById('activities-grid');
+    const filterAllBtn = document.getElementById('filter-all-activities');
+    const filterMyBtn = document.getElementById('filter-my-activities');
+    let showOnlyCustomActivities = false;
+
+    filterAllBtn.addEventListener('click', () => {
+        showOnlyCustomActivities = false;
+        filterAllBtn.classList.add('bg-dark-600','text-white','shadow-sm');
+        filterMyBtn.classList.remove('bg-dark-600','text-white','shadow-sm');
+        renderActivitiesFilter();
+    });
+
+    filterMyBtn.addEventListener('click', () => {
+        showOnlyCustomActivities = true;
+        filterMyBtn.classList.add('bg-dark-600','text-white','shadow-sm');
+        filterAllBtn.classList.remove('bg-dark-600','text-white','shadow-sm');
+        renderActivitiesFilter();
+    });
+
+    function renderActivitiesFilter() {
+        activitiesGrid.querySelectorAll('.activity-card').forEach(card => {
+            const isCustom = card.dataset.custom === 'true';
+            if (showOnlyCustomActivities && !isCustom) card.classList.add('hidden');
+            else card.classList.remove('hidden');
+        });
+    }
+
+    document.getElementById('add-custom-activity-card').addEventListener('click', () => {
+        const name = prompt('Enter custom activity name:');
+        if (!name) return;
+        const id = 'custom-' + Date.now();
+        const card = document.createElement('div');
+        card.className = 'activity-card bg-dark-800 p-3 rounded-xl border border-dark-700 flex flex-col items-center text-center gap-2 hover:border-brand-400/50 transition-colors group cursor-pointer relative';
+        card.dataset.activityId = id;
+        card.dataset.name = name;
+        card.dataset.custom = 'true';
+        card.innerHTML = `
+            <div class="absolute top-2 right-2 w-5 h-5 rounded-full border border-dark-600 flex items-center justify-center group-hover:bg-brand-400 group-hover:border-brand-400 transition-colors">
+                <i class="fa-solid fa-plus text-[10px] text-dark-900 opacity-0 group-hover:opacity-100"></i>
+            </div>
+            <div class="w-10 h-10 rounded-full bg-dark-700 flex items-center justify-center text-brand-400 text-lg mb-1">
+                <i class="fa-solid fa-star"></i>
+            </div>
+            <h3 class="text-sm font-semibold text-white">${name}</h3>
+            <p class="text-[10px] text-gray-500 leading-tight">Custom activity</p>
+        `;
+        activitiesGrid.insertBefore(card, document.getElementById('add-custom-activity-card'));
+        attachActivityHandlers(card);
+        renderActivitiesFilter();
+    });
+
+    function attachActivityHandlers(card) {
+        card.addEventListener('click', () => {
+            if (!appState.trips.length) {
+                showToast('Create a trip first.');
+                return;
+            }
+            const name = card.dataset.name;
+            const titles = appState.trips.map(t => t.title).join('\n');
+            const chosen = prompt('Link activity "' + name + '" to which trip?\n\n' + titles);
+            if (!chosen) return;
+            const trip = appState.trips.find(t => t.title.toLowerCase() === chosen.toLowerCase());
+            if (!trip) {
+                showToast('Trip not found. Type exact title.');
+                return;
+            }
+            if (!trip.activities.includes(name)) trip.activities.push(name);
+            if (appState.selectedTripId === trip.id) openTripDetails(trip.id);
+            showToast('Activity linked');
+        });
+    }
+
+    document.querySelectorAll('.activity-card').forEach(card => attachActivityHandlers(card));
+
+    /* ===== ANALYTICS ===== */
+    function renderCharts() {
+        const x = [];
+        const y = [];
+        appState.trips.forEach(trip => {
+            x.push(trip.start || 'Trip');
+            y.push(trip.rating || 5);
+        });
+        const trace = {
+            x, y,
+            type: 'scatter',
+            mode: 'lines+markers',
+            line: { color: '#2dd4bf', width: 3, shape: 'spline' },
+            marker: { color: '#14b8a6', size: 8, line: { color: '#fff', width: 2 } }
+        };
+        const layout = {
+            margin: { t: 20, r: 20, b: 30, l: 30 },
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            showlegend: false,
+            xaxis: { showgrid: false, zeroline: false, tickfont: { color: '#6b7280', size: 10 } },
+            yaxis: { showgrid: true, gridcolor: '#374151', zeroline: false, range: [0,10], tickfont: { color: '#6b7280', size: 10 } }
+        };
+        Plotly.newPlot('rating-chart', [trace], layout, {responsive:true, displayModeBar:false});
+    }
+
+    function updateAnalyticsFromState() {
+        const totalTrips = appState.trips.length;
+        document.getElementById('stat-total-trips').textContent = totalTrips;
+        let days = 0;
+        appState.trips.forEach(t => {
+            if (t.start && t.end) {
+                const d1 = new Date(t.start);
+                const d2 = new Date(t.end);
+                const diff = (d2 - d1) / (1000*60*60*24) + 1;
+                if (!isNaN(diff) && diff > 0) days += diff;
+            }
+        });
+        document.getElementById('stat-days-traveled').textContent = days;
+        const avg = totalTrips ? (days / totalTrips).toFixed(1) : 0;
+        document.getElementById('stat-avg-trip').textContent = `Avg ${avg} days/trip`;
+        if (document.getElementById('tab-analytics').classList.contains('active')) renderCharts();
+    }
+
+    /* ===== PROFILE AVATAR ===== */
+    const avatarOverlay = document.getElementById('avatar-overlay');
+    const avatarInput = document.getElementById('avatar-file-input');
+    const avatarImg = document.getElementById('profile-avatar');
+    avatarOverlay.addEventListener('click', () => avatarInput.click());
+    avatarInput.addEventListener('change', () => {
+        const file = avatarInput.files && avatarInput.files[0];
+        if (!file || !file.type.startsWith('image/')) return;
+        const url = URL.createObjectURL(file);
+        avatarImg.src = url;
+    });
+
+    document.getElementById('btn-add-goal').addEventListener('click', () => {
+        const text = prompt('Enter your new goal:');
+        if (!text) return;
+        const c = document.getElementById('goals-list');
+        const div = document.createElement('div');
+        div.className = 'flex items-center gap-3 bg-dark-800 p-3 rounded-xl border border-dark-700';
+        div.innerHTML = `<div class="w-5 h-5 rounded-full border-2 border-dark-600"></div><span class="text-sm text-white">${text}</span>`;
+        c.appendChild(div);
+    });
+
+    /* ===== PHOTO VIEWER ===== */
+    const photoViewerOverlay = document.getElementById('photo-viewer-overlay');
+    const photoViewerImage = document.getElementById('photo-viewer-image');
+    const photoViewerClose = document.getElementById('photo-viewer-close');
+
+    function openPhotoViewer(url) {
+        photoViewerImage.src = url;
+        photoViewerOverlay.classList.remove('hidden');
+        photoViewerOverlay.classList.add('flex');
+    }
+
+    photoViewerClose.addEventListener('click', () => {
+        photoViewerOverlay.classList.add('hidden');
+        photoViewerOverlay.classList.remove('flex');
+        photoViewerImage.src = '';
+    });
+
+    photoViewerOverlay.addEventListener('click', e => {
+        if (e.target === photoViewerOverlay) photoViewerClose.click();
+    });
+
+    /* ===== INIT ===== */
+    window.addEventListener('load', () => {
+        renderTrips();
+        updateAnalyticsFromState();
+        renderCharts();
+    });
+</script>
+
+</body>
+</html>
