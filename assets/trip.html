@@ -93,15 +93,7 @@
 
 <div id="app-shell" class="relative bg-dark-900 text-white mx-auto rounded-none md:rounded-3xl overflow-hidden border border-dark-700 shadow-2xl">
 
-    <!-- Status Bar -->
-    <div class="h-12 w-full flex justify-between items-end px-6 pb-2 text-xs font-medium z-50 bg-dark-900/90 backdrop-blur-md sticky top-0 border-b border-dark-700/50">
-        <span>9:41</span>
-        <div class="flex gap-1.5 items-center">
-            <i class="fa-solid fa-signal text-[10px]"></i>
-            <i class="fa-solid fa-wifi text-[10px]"></i>
-            <i class="fa-solid fa-battery-full text-[10px]"></i>
-        </div>
-    </div>
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ УДАЛЕНА -->
 
     <!-- TAB 1: STORIES -->
     <div id="tab-stories" class="tab-content active h-full">
@@ -286,9 +278,7 @@
                         <input id="avatar-file-input" type="file" accept="image/*;capture=environment" class="hidden">
                     </div>
                 </div>
-                <div class="absolute top-4 right-4">
-                    <button class="text-gray-400 hover:text-white"><i class="fa-solid fa-gear text-xl"></i></button>
-                </div>
+
             </div>
 
             <div class="mt-12 px-5">
@@ -368,7 +358,6 @@
                             </div>
                             <img id="cover-preview" src="" class="hidden w-full h-full object-cover pointer-events-none">
                         </div>
-                        <!-- ВАЖНО: accept с capture для iOS -->
                         <input type="file" id="trip-cover-input" accept="image/*;capture=environment" class="hidden">
                     </label>
 
@@ -475,7 +464,7 @@
             <img id="details-hero-image" class="w-full h-full object-cover" src="https://picsum.photos/800/600?random=2" alt="Trip hero">
             <div class="absolute inset-0 bg-gradient-to-t from-dark-900 via-transparent to-transparent"></div>
 
-            <div class="absolute top-0 left-0 right-0 p-5 pt-12 flex justify-between items-center z-10">
+            <div class="absolute top-0 left-0 right-0 p-5 pt-6 flex justify-between items-center z-10">
                 <button id="details-back" class="w-8 h-8 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center hover:bg-black/80 transition-colors">
                     <i class="fa-solid fa-arrow-left"></i>
                 </button>
@@ -560,6 +549,48 @@
 <div id="toast"></div>
 
 <script>
+    /* ===== LOCAL STORAGE HELPERS ===== */
+    const STORAGE_KEY = 'trip-riviera-state-v1';
+
+    function saveStateToStorage() {
+        try {
+            const data = {
+                trips: appState.trips,
+                goals: Array.from(document.querySelectorAll('#goals-list .goal-item')).map(el => el.dataset.text),
+                avatarDataUrl: appState.avatarDataUrl || null
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch (e) {
+            console.warn('Saving to localStorage failed', e);
+        }
+    }
+
+    function loadStateFromStorage() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            const data = JSON.parse(raw);
+            if (Array.isArray(data.trips)) appState.trips = data.trips;
+            if (Array.isArray(data.goals)) {
+                const goalsList = document.getElementById('goals-list');
+                goalsList.innerHTML = '';
+                data.goals.forEach(text => {
+                    const div = document.createElement('div');
+                    div.className = 'goal-item flex items-center gap-3 bg-dark-800 p-3 rounded-xl border border-dark-700';
+                    div.dataset.text = text;
+                    div.innerHTML = `<div class="w-5 h-5 rounded-full border-2 border-dark-600"></div><span class="text-sm text-white">${text}</span>`;
+                    goalsList.appendChild(div);
+                });
+            }
+            if (data.avatarDataUrl) {
+                appState.avatarDataUrl = data.avatarDataUrl;
+                document.getElementById('profile-avatar').src = data.avatarDataUrl;
+            }
+        } catch (e) {
+            console.warn('Reading from localStorage failed', e);
+        }
+    }
+
     /* ===== STATE ===== */
     const appState = {
         trips: [],
@@ -570,7 +601,8 @@
         coverDataUrl: null,
         tempPhotoDataUrls: [],
         _coverPickerOpen: false,
-        _photosPickerOpen: false
+        _photosPickerOpen: false,
+        avatarDataUrl: null
     };
 
     function showToast(msg) {
@@ -762,8 +794,6 @@
 
         if (appState._coverPickerOpen) return;
         appState._coverPickerOpen = true;
-
-        // сброс значения, чтобы iOS корректно генерировал change даже при выборе той же фотки
         coverInput.value = '';
         setTimeout(() => coverInput.click(), 0);
     });
@@ -772,10 +802,7 @@
         appState._coverPickerOpen = false;
 
         const file = coverInput.files && coverInput.files[0];
-        if (!file) {
-            // пользователь нажал Cancel
-            return;
-        }
+        if (!file) return;
         if (!file.type.startsWith('image/')) {
             showToast('Please choose an image file');
             return;
@@ -902,9 +929,10 @@
             baseTrip.id = 'trip-' + Date.now();
             baseTrip.activities = [];
             appState.trips.push(baseTrip);
-            showToast('Trip saved (session only)');
+            showToast('Trip saved');
         }
 
+        saveStateToStorage();
         renderTrips();
         updateAnalyticsFromState();
         closeAndResetTripForm();
@@ -1125,7 +1153,9 @@
                 showToast('Trip not found. Type exact title.');
                 return;
             }
+            if (!trip.activities) trip.activities = [];
             if (!trip.activities.includes(name)) trip.activities.push(name);
+            saveStateToStorage();
             if (appState.selectedTripId === trip.id) openTripDetails(trip.id);
             showToast('Activity linked');
         });
@@ -1185,18 +1215,25 @@
     avatarInput.addEventListener('change', () => {
         const file = avatarInput.files && avatarInput.files[0];
         if (!file || !file.type.startsWith('image/')) return;
-        const url = URL.createObjectURL(file);
-        avatarImg.src = url;
+        const reader = new FileReader();
+        reader.onload = e => {
+            appState.avatarDataUrl = e.target.result;
+            avatarImg.src = appState.avatarDataUrl;
+            saveStateToStorage();
+        };
+        reader.readAsDataURL(file);
     });
 
     document.getElementById('btn-add-goal').addEventListener('click', () => {
         const text = prompt('Enter your new goal:');
         if (!text) return;
-        const c = document.getElementById('goals-list');
+        const goalsList = document.getElementById('goals-list');
         const div = document.createElement('div');
-        div.className = 'flex items-center gap-3 bg-dark-800 p-3 rounded-xl border border-dark-700';
+        div.className = 'goal-item flex items-center gap-3 bg-dark-800 p-3 rounded-xl border border-dark-700';
+        div.dataset.text = text;
         div.innerHTML = `<div class="w-5 h-5 rounded-full border-2 border-dark-600"></div><span class="text-sm text-white">${text}</span>`;
-        c.appendChild(div);
+        goalsList.appendChild(div);
+        saveStateToStorage();
     });
 
     /* ===== PHOTO VIEWER ===== */
@@ -1222,6 +1259,7 @@
 
     /* ===== INIT ===== */
     window.addEventListener('load', () => {
+        loadStateFromStorage();
         renderTrips();
         updateAnalyticsFromState();
         renderCharts();
